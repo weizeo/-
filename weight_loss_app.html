@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>減重管理 App</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;600&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@600;700&display=swap');
+:root{
+  --bg-page:#E9EBE4;
+  --surface:#FFFFFF;
+  --surface-alt:#F4F5F1;
+  --ink:#1E2C26;
+  --ink-soft:#5B6960;
+  --line:#DADFD5;
+  --teal:#2B6F5C;
+  --teal-tint:#E3EFEA;
+  --clay:#C75A2E;
+  --clay-tint:#F7E4DA;
+  --danger:#A5423A;
+}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg-page);font-family:'Noto Sans TC',sans-serif;color:var(--ink);}
+.phone{width:390px;margin:32px auto;background:var(--surface);border-radius:32px;overflow:hidden;display:flex;flex-direction:column;height:800px;box-shadow:0 20px 60px rgba(30,44,38,0.18);}
+.screen{flex:1;overflow-y:auto;padding:22px 20px 12px;}
+.nav{display:flex;border-top:1px solid var(--line);background:var(--surface);}
+.nav button{flex:1;border:none;background:none;padding:10px 0 14px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:var(--ink-soft);font-family:'Noto Sans TC',sans-serif;font-size:11px;}
+.nav button.active{color:var(--teal);}
+.nav svg{width:22px;height:22px;}
+h2{font-family:'Noto Serif TC',serif;font-weight:600;color:var(--ink);margin:0 0 4px;font-size:19px;}
+.subtitle{font-size:13px;color:var(--ink-soft);margin:0 0 18px;}
+.card{background:var(--surface-alt);border-radius:14px;padding:14px 16px;margin-bottom:16px;}
+.row{display:flex;gap:8px;}
+label.small{font-size:12px;color:var(--ink-soft);display:block;margin-bottom:4px;}
+input,select{width:100%;height:38px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:14px;font-family:'Noto Sans TC',sans-serif;color:var(--ink);background:var(--surface);}
+input:focus,select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-tint);}
+button.btn{height:40px;border-radius:10px;border:none;background:var(--teal);color:#fff;font-size:14px;font-weight:500;cursor:pointer;font-family:'Noto Sans TC',sans-serif;}
+button.btn.secondary{background:var(--surface);border:1px solid var(--line);color:var(--ink);}
+button.seg{flex:1;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;font-size:13px;font-family:'Noto Sans TC',sans-serif;}
+button.seg.active{background:var(--teal);border-color:var(--teal);color:#fff;}
+.step{width:28px;height:28px;border-radius:8px;border:1px solid var(--line);background:var(--surface);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:14px;color:var(--ink);}
+.pill{padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:12px;cursor:pointer;color:var(--ink);}
+.pill.active{background:var(--clay-tint);border-color:var(--clay);color:var(--clay);}
+.entry{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);}
+.num{font-family:'JetBrains Mono',monospace;}
+.act-card{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;cursor:pointer;margin-bottom:8px;}
+.act-card.active{border:2px solid var(--teal);background:var(--teal-tint);}
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="screen" id="screen"></div>
+  <div class="nav" id="nav"></div>
+</div>
+<script>
+var state={
+  profile:{gender:'male',age:30,height:165,weight:60,activityMult:1.2},
+  goal:{targetWeight:58,weeks:10},
+  intake:[],
+  burn:[],
+  nextId:1,
+  slots:{}
+};
+var currentTab='dashboard';
+var currentFoodSub='food';
+var foodQty=1;
+var sugarIndex=4;
+var selectedToppings={};
+var exUnit='reps';
+
+var foods=[
+  {name:'水餃',unit:'顆',kcal:55},
+  {name:'白飯',unit:'碗',kcal:280},
+  {name:'滷肉飯',unit:'份',kcal:550},
+  {name:'雞胸肉(100g)',unit:'份',kcal:165},
+  {name:'荷包蛋',unit:'顆',kcal:90},
+  {name:'陽春麵',unit:'碗',kcal:350},
+  {name:'蛋餅',unit:'份',kcal:300}
+];
+var drinks=[
+  {name:'紅茶',kcalPer100:15},
+  {name:'綠茶',kcalPer100:15},
+  {name:'奶茶',kcalPer100:60},
+  {name:'拿鐵',kcalPer100:65},
+  {name:'果汁',kcalPer100:45}
+];
+var sugarLevels=[
+  {label:'無糖',ratio:0.15},
+  {label:'微糖',ratio:0.4},
+  {label:'半糖',ratio:0.6},
+  {label:'少糖',ratio:0.8},
+  {label:'全糖',ratio:1.0}
+];
+var toppings=[
+  {name:'珍珠',kcal:130},
+  {name:'布丁',kcal:120},
+  {name:'椰果',kcal:50}
+];
+var ingredientBase=[
+  {kw:'雞',kcal:180},{kw:'豬',kcal:220},{kw:'牛',kcal:220},{kw:'魚',kcal:150},
+  {kw:'蝦',kcal:120},{kw:'豆腐',kcal:80},{kw:'豆干',kcal:100},{kw:'蛋',kcal:80},
+  {kw:'菜',kcal:50},{kw:'飯',kcal:280},{kw:'麵',kcal:350},{kw:'薯',kcal:200},{kw:'肉',kcal:200}
+];
+var cookingMethods=[
+  {kw:'炸',mult:1.5},{kw:'炒',mult:1.25},{kw:'烤',mult:1.15},{kw:'燉',mult:1.05},
+  {kw:'滷',mult:1.1},{kw:'涼拌',mult:0.9},{kw:'蒸',mult:1.0},{kw:'燙',mult:0.95},{kw:'煮',mult:1.0}
+];
+var drinkKeywordTable=[
+  {kw:'珍珠',kcal:80},{kw:'奶茶',kcal:60},{kw:'拿鐵',kcal:65},{kw:'豆漿',kcal:40},
+  {kw:'果汁',kcal:45},{kw:'咖啡',kcal:20},{kw:'茶',kcal:15}
+];
+var repTable=[
+  {kw:'伏地挺身',kcal:0.5},{kw:'仰臥起坐',kcal:0.3},{kw:'深蹲',kcal:0.5},
+  {kw:'引體向上',kcal:1.0},{kw:'波比跳',kcal:1.2},{kw:'開合跳',kcal:0.4}
+];
+var metTable=[
+  {kw:'跑步',met:8},{kw:'游泳',met:7},{kw:'羽球',met:5.5},{kw:'網球',met:7},
+  {kw:'籃球',met:6.5},{kw:'騎車',met:6},{kw:'健走',met:3.5},{kw:'瑜伽',met:2.5},
+  {kw:'跳繩',met:10},{kw:'爬山',met:7},{kw:'重訓',met:5}
+];
+
+var iconHome='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-7 9 7"/><path d="M5 10v9a1 1 0 001 1h4v-6h4v6h4a1 1 0 001-1v-9"/></svg>';
+var iconUser='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>';
+var iconFood='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3v7a2 2 0 002 2 2 2 0 002-2V3M8 12v9M18 3c-2 0-3 2.5-3 6v3h3v9"/></svg>';
+var iconTarget='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="0.6" fill="currentColor"/></svg>';
+var iconCamera='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#2B6F5C" stroke-width="1.8"><path d="M4 8h3l1-2h8l1 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+var iconWand='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#2B6F5C" stroke-width="1.8"><path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5z"/></svg>';
+var iconX='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+function sumKcal(arr){var t=0;for(var i=0;i<arr.length;i++){t+=arr[i].kcal;}return t;}
+
+function saveState(){
+  try{
+    if(typeof window.storage!=='undefined'){
+      window.storage.set('appState',JSON.stringify(state)).catch(function(){});
+    }
+  }catch(e){}
+}
+function loadState(cb){
+  try{
+    if(typeof window.storage==='undefined'){cb();return;}
+    window.storage.get('appState').then(function(res){
+      if(res&&res.value){
+        try{
+          var loaded=JSON.parse(res.value);
+          if(loaded.profile){Object.assign(state.profile,loaded.profile);}
+          if(loaded.goal){Object.assign(state.goal,loaded.goal);}
+          state.intake=loaded.intake||[];
+          state.burn=loaded.burn||[];
+          state.nextId=loaded.nextId||1;
+          state.slots=loaded.slots||{};
+        }catch(e){}
+      }
+      cb();
+    }).catch(function(){cb();});
+  }catch(e){cb();}
+}
+
+function computeBMR(){
+  var p=state.profile;
+  var bmr=p.gender==='male'?(10*p.weight+6.25*p.height-5*p.age+5):(10*p.weight+6.25*p.height-5*p.age-161);
+  return Math.round(bmr);
+}
+function computeTDEE(){return Math.round(computeBMR()*state.profile.activityMult);}
+function computeDailyTarget(){
+  var tdee=computeTDEE();
+  var diff=state.profile.weight-state.goal.targetWeight;
+  var weeks=state.goal.weeks;
+  if(diff<=0||weeks<=0){return tdee;}
+  var usedRate=Math.min(diff/weeks,1.0);
+  var dailyDeficit=Math.min(usedRate*7700/7,1000);
+  var target=tdee-dailyDeficit;
+  if(target<1200){target=1200;}
+  return Math.round(target);
+}
+function goalNoteText(){
+  var diff=state.profile.weight-state.goal.targetWeight;
+  var weeks=state.goal.weeks;
+  if(diff<=0||weeks<=0){return '請輸入有效的目前體重、目標體重與時間。';}
+  var rate=diff/weeks;
+  if(rate>1.0){
+    var minWeeks=Math.ceil(diff/1.0);
+    return '這個速度偏快,建議至少抓 '+minWeeks+' 週,已用每週 1 公斤的安全上限計算。';
+  }
+  return '這個步調在安全範圍內,平均每週約 '+rate.toFixed(2)+' 公斤。';
+}
+
+function estimateFoodKcal(name){
+  if(!name){return 0;}
+  var base=150;
+  for(var i=0;i<ingredientBase.length;i++){
+    if(name.indexOf(ingredientBase[i].kw)!==-1){base=ingredientBase[i].kcal;break;}
+  }
+  var mult=1.0;
+  for(var j=0;j<cookingMethods.length;j++){
+    if(name.indexOf(cookingMethods[j].kw)!==-1){mult=cookingMethods[j].mult;break;}
+  }
+  return Math.round(base*mult);
+}
+function estimateDrinkKcal(name){
+  if(!name){return 0;}
+  for(var i=0;i<drinkKeywordTable.length;i++){
+    if(name.indexOf(drinkKeywordTable[i].kw)!==-1){return drinkKeywordTable[i].kcal;}
+  }
+  return 40;
+}
+function estimateExerciseKcal(name,unit,amount){
+  if(!name||amount<=0){return 0;}
+  var weight=state.profile.weight||65;
+  if(unit==='reps'){
+    var perRep=0.5;
+    for(var i=0;i<repTable.length;i++){
+      if(name.indexOf(repTable[i].kw)!==-1){perRep=repTable[i].kcal;break;}
+    }
+    return Math.round(perRep*amount);
+  }
+  var met=4.0;
+  for(var j=0;j<metTable.length;j++){
+    if(name.indexOf(metTable[j].kw)!==-1){met=metTable[j].met;break;}
+  }
+  return Math.round(met*weight*(amount/60));
+}
+
+function switchTab(tab){currentTab=tab;renderScreen();}
+
+function renderNav(){
+  var nav=document.getElementById('nav');
+  var items=[
+    {key:'dashboard',label:'總覽',icon:iconHome},
+    {key:'profile',label:'設定',icon:iconUser},
+    {key:'food',label:'飲食',icon:iconFood},
+    {key:'goal',label:'目標',icon:iconTarget}
+  ];
+  nav.innerHTML='';
+  items.forEach(function(it){
+    var btn=document.createElement('button');
+    btn.className=it.key===currentTab?'active':'';
+    btn.innerHTML=it.icon+'<span>'+it.label+'</span>';
+    btn.addEventListener('click',function(){switchTab(it.key);});
+    nav.appendChild(btn);
+  });
+}
+
+function renderScreen(){
+  var el=document.getElementById('screen');
+  if(currentTab==='dashboard'){el.innerHTML=dashboardHTML();}
+  else if(currentTab==='profile'){el.innerHTML=profileHTML();bindProfile();}
+  else if(currentTab==='food'){el.innerHTML=foodHTML();bindFood();}
+  else if(currentTab==='goal'){el.innerHTML=goalHTML();bindGoal();}
+  renderNav();
+}
+
+function dashboardHTML(){
+  var target=computeDailyTarget();
+  var intake=sumKcal(state.intake);
+  var burn=sumKcal(state.burn);
+  var net=intake-burn;
+  var remaining=target-net;
+  var frac=target>0?Math.min(Math.max(net/target,0),1):0;
+  var r=54;
+  var circumference=2*Math.PI*r;
+  var offset=circumference*(1-frac);
+  var ringColor=remaining>=0?'var(--teal)':'var(--danger)';
+  return ''
+  +'<h2>總覽</h2><p class="subtitle">今天的熱量狀況</p>'
+  +'<div style="display:flex;justify-content:center;margin:8px 0 20px;">'
+  +'<svg width="160" height="160" viewBox="0 0 160 160">'
+  +'<circle cx="80" cy="80" r="'+r+'" fill="none" stroke="var(--line)" stroke-width="12"/>'
+  +'<circle cx="80" cy="80" r="'+r+'" fill="none" stroke="'+ringColor+'" stroke-width="12" stroke-linecap="round" stroke-dasharray="'+circumference+'" stroke-dashoffset="'+offset+'" transform="rotate(-90 80 80)"/>'
+  +'<text x="80" y="76" text-anchor="middle" style="font-family:\'JetBrains Mono\',monospace;font-size:22px;font-weight:700;fill:var(--ink);">'+Math.round(remaining)+'</text>'
+  +'<text x="80" y="96" text-anchor="middle" style="font-family:\'Noto Sans TC\',sans-serif;font-size:11px;fill:var(--ink-soft);">今日剩餘 kcal</text>'
+  +'</svg></div>'
+  +'<div class="card">'
+  +'<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--ink-soft);margin-bottom:6px;"><span>目標攝取</span><span class="num">'+target+' kcal</span></div>'
+  +'<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--ink-soft);margin-bottom:6px;"><span>已吃進</span><span class="num">'+Math.round(intake)+' kcal</span></div>'
+  +'<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--ink-soft);"><span>運動消耗</span><span class="num">'+Math.round(burn)+' kcal</span></div>'
+  +'</div>'
+  +'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:13px;color:var(--ink-soft);">體重目標</span><span class="num" style="font-size:14px;">'+state.profile.weight+' kg &rarr; '+state.goal.targetWeight+' kg</span></div></div>';
+}
+
+function actCardHTML(mult,title,sub){
+  var active=state.profile.activityMult===mult;
+  return '<div class="act-card'+(active?' active':'')+'" data-mult="'+mult+'"><div><div style="font-weight:500;font-size:14px;">'+title+'</div><div style="font-size:12px;color:var(--ink-soft);">'+sub+'</div></div></div>';
+}
+function profileHTML(){
+  var p=state.profile;
+  return ''
+  +'<h2>個人設定</h2><p class="subtitle">計算你的基礎代謝率與每日消耗量</p>'
+  +'<label class="small">性別</label>'
+  +'<div class="row" style="margin-bottom:12px;">'
+  +'<button class="seg'+(p.gender==='male'?' active':'')+'" id="genMale">男</button>'
+  +'<button class="seg'+(p.gender==='female'?' active':'')+'" id="genFemale">女</button>'
+  +'</div>'
+  +'<div class="row" style="margin-bottom:12px;">'
+  +'<div style="flex:1;"><label class="small">年齡</label><input id="ageInput" type="number" value="'+p.age+'"></div>'
+  +'<div style="flex:1;"><label class="small">身高 cm</label><input id="heightInput" type="number" value="'+p.height+'"></div>'
+  +'<div style="flex:1;"><label class="small">體重 kg</label><input id="weightInput" type="number" step="0.5" value="'+p.weight+'"></div>'
+  +'</div>'
+  +'<label class="small">工作 / 活動型態</label>'
+  +actCardHTML(1.2,'久坐少動','辦公室工作,幾乎不運動')
+  +actCardHTML(1.375,'輕度勞動','站立走動較多,輕度運動')
+  +actCardHTML(1.725,'重度勞動','體力工作、搬運或高強度訓練')
+  +'<div class="card" style="margin-top:12px;">'
+  +'<div style="display:flex;justify-content:space-between;margin-bottom:6px;"><span style="font-size:13px;color:var(--ink-soft);">基礎代謝率 BMR</span><span class="num" id="bmrDisplay" style="font-size:16px;">'+computeBMR()+' kcal</span></div>'
+  +'<div style="display:flex;justify-content:space-between;"><span style="font-size:13px;color:var(--ink-soft);">每日總消耗 TDEE</span><span class="num" id="tdeeDisplay" style="font-size:16px;">'+computeTDEE()+' kcal</span></div>'
+  +'</div>'
+  +'<button class="btn secondary" id="resetBtn" style="width:100%;margin-top:8px;">重置所有資料</button>';
+}
+function refreshBMRDisplay(){
+  document.getElementById('bmrDisplay').textContent=computeBMR()+' kcal';
+  document.getElementById('tdeeDisplay').textContent=computeTDEE()+' kcal';
+}
+function bindProfile(){
+  document.getElementById('genMale').addEventListener('click',function(){state.profile.gender='male';renderScreen();saveState();});
+  document.getElementById('genFemale').addEventListener('click',function(){state.profile.gender='female';renderScreen();saveState();});
+  document.getElementById('ageInput').addEventListener('input',function(){state.profile.age=parseFloat(this.value)||0;refreshBMRDisplay();saveState();});
+  document.getElementById('heightInput').addEventListener('input',function(){state.profile.height=parseFloat(this.value)||0;refreshBMRDisplay();saveState();});
+  document.getElementById('weightInput').addEventListener('input',function(){state.profile.weight=parseFloat(this.value)||0;refreshBMRDisplay();saveState();});
+  document.querySelectorAll('.act-card').forEach(function(c){
+    c.addEventListener('click',function(){
+      state.profile.activityMult=parseFloat(c.getAttribute('data-mult'));
+      renderScreen();saveState();
+    });
+  });
+  document.getElementById('resetBtn').addEventListener('click',function(){
+    if(window.confirm('確定要重置所有資料嗎?這個動作無法復原。')){
+      state={profile:{gender:'male',age:30,height:165,weight:60,activityMult:1.2},goal:{targetWeight:58,weeks:10},intake:[],burn:[],nextId:1,slots:{}};
+      saveState();
+      renderScreen();
+    }
+  });
+}
+
+function foodPanelHTML(){
+  var optsHtml='';
+  foods.forEach(function(f,i){optsHtml+='<option value="'+i+'">'+f.name+'</option>';});
+  optsHtml+='<option value="custom">自訂食物...</option>';
+  return ''
+  +'<div id="photoBtn" style="border:1px dashed var(--line);border-radius:12px;padding:14px;text-align:center;margin-bottom:12px;cursor:pointer;">'
+  +iconCamera
+  +'<div style="font-size:13px;color:var(--ink-soft);margin-top:4px;">拍照辨識食物</div></div>'
+  +'<div class="row" style="align-items:center;margin-bottom:8px;">'
+  +'<select id="foodSelect" style="flex:1;">'+optsHtml+'</select>'
+  +'<div style="display:flex;align-items:center;gap:4px;"><button class="step" id="foodQtyMinus">-</button><span id="foodQtyVal" style="min-width:18px;text-align:center;font-size:14px;">'+foodQty+'</span><button class="step" id="foodQtyPlus">+</button></div>'
+  +'</div>'
+  +'<div id="customFoodFields" style="display:none;margin-bottom:8px;">'
+  +'<input id="customFoodName" type="text" placeholder="食物名稱,例如:炸雞排" style="margin-bottom:8px;">'
+  +'<div class="row" style="align-items:end;margin-bottom:6px;">'
+  +'<div style="flex:1;"><label class="small">單位</label><input id="customFoodUnit" type="text" value="份"></div>'
+  +'<div style="flex:1;"><label class="small">每單位熱量</label><input id="customFoodKcal" type="number"></div>'
+  +'<button class="step" id="estimateFoodBtn" style="width:38px;height:38px;" aria-label="AI 估算熱量">'+iconWand+'</button>'
+  +'</div>'
+  +'<div style="font-size:12px;color:var(--ink-soft);">依食材與煮法估算,可自行修正</div>'
+  +'</div>'
+  +'<button class="btn" id="addFoodBtn" style="width:100%;">加入紀錄</button>';
+}
+function drinkPanelHTML(){
+  var optsHtml='';
+  drinks.forEach(function(d,i){optsHtml+='<option value="'+i+'">'+d.name+'</option>';});
+  optsHtml+='<option value="custom">自訂飲料...</option>';
+  var sugarHtml='';
+  sugarLevels.forEach(function(s,i){sugarHtml+='<button class="pill sugar-btn'+(i===sugarIndex?' active':'')+'" data-i="'+i+'">'+s.label+'</button>';});
+  var toppingHtml='';
+  toppings.forEach(function(t,i){toppingHtml+='<button class="pill topping-btn'+(selectedToppings[i]?' active':'')+'" data-i="'+i+'">'+t.name+'</button>';});
+  return ''
+  +'<select id="drinkSelect" style="margin-bottom:8px;">'+optsHtml+'</select>'
+  +'<div id="customDrinkFields" style="display:none;margin-bottom:8px;">'
+  +'<input id="customDrinkName" type="text" placeholder="飲料名稱" style="margin-bottom:8px;">'
+  +'<div class="row" style="align-items:end;">'
+  +'<div style="flex:1;"><label class="small">每100ml熱量(全糖時)</label><input id="customDrinkKcal100" type="number"></div>'
+  +'<button class="step" id="estimateDrinkBtn" style="width:38px;height:38px;" aria-label="AI 估算熱量">'+iconWand+'</button>'
+  +'</div>'
+  +'</div>'
+  +'<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px;">'
+  +'<button class="pill volbtn" data-v="350">350ml</button>'
+  +'<button class="pill volbtn" data-v="500">500ml</button>'
+  +'<button class="pill volbtn" data-v="700">700ml</button>'
+  +'<button class="pill volbtn" data-v="900">900ml</button>'
+  +'<input id="volumeInput" type="number" value="700" style="width:76px;">'
+  +'</div>'
+  +'<label class="small">甜度</label>'
+  +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px;">'+sugarHtml+'</div>'
+  +'<label class="small">加料(可複選)</label>'
+  +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px;">'+toppingHtml+'</div>'
+  +'<button class="btn" id="addDrinkBtn" style="width:100%;">加入紀錄</button>';
+}
+function foodHTML(){
+  return ''
+  +'<h2>飲食紀錄</h2><p class="subtitle">拍照辨識、下拉選單或手動輸入</p>'
+  +'<div class="row" style="margin-bottom:14px;">'
+  +'<button class="seg'+(currentFoodSub==='food'?' active':'')+'" id="subFood">食物</button>'
+  +'<button class="seg'+(currentFoodSub==='drink'?' active':'')+'" id="subDrink">飲料</button>'
+  +'</div>'
+  +(currentFoodSub==='food'?foodPanelHTML():drinkPanelHTML())
+  +'<div style="margin-top:18px;"><label class="small">今日飲食</label><div id="intakeList"></div>'
+  +'<div style="display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);"><span style="font-size:14px;">今日總計</span><span class="num" id="intakeTotal" style="font-size:18px;font-weight:700;">0 kcal</span></div></div>';
+}
+function renderEntryList(containerId,arr,emptyText,sign,onAction){
+  var list=document.getElementById(containerId);
+  if(!list){return;}
+  if(arr.length===0){
+    list.innerHTML='<div style="font-size:13px;color:var(--ink-soft);text-align:center;padding:12px 0;">'+emptyText+'</div>';
+    return;
+  }
+  var html='';
+  arr.forEach(function(e){
+    html+='<div class="entry"><div><div style="font-size:14px;">'+e.name+'</div><div style="font-size:12px;color:var(--ink-soft);">'+e.detail+'</div></div>';
+    html+='<div style="display:flex;align-items:center;gap:8px;">';
+    html+='<span class="num" style="font-size:14px;">'+sign+Math.round(e.kcal)+' kcal</span>';
+    if(e.editable){
+      html+='<div style="display:flex;align-items:center;gap:4px;">';
+      html+='<button class="step act-dec" data-id="'+e.id+'">-</button>';
+      html+='<span style="font-size:13px;min-width:16px;text-align:center;">'+e.qty+'</span>';
+      html+='<button class="step act-inc" data-id="'+e.id+'">+</button>';
+      html+='</div>';
+    }
+    html+='<button class="step act-rm" data-id="'+e.id+'" aria-label="刪除">'+iconX+'</button>';
+    html+='</div></div>';
+  });
+  list.innerHTML=html;
+  list.querySelectorAll('.act-rm').forEach(function(b){b.addEventListener('click',function(){onAction(parseFloat(b.getAttribute('data-id')),'rm');});});
+  list.querySelectorAll('.act-inc').forEach(function(b){b.addEventListener('click',function(){onAction(parseFloat(b.getAttribute('data-id')),'inc');});});
+  list.querySelectorAll('.act-dec').forEach(function(b){b.addEventListener('click',function(){onAction(parseFloat(b.getAttribute('data-id')),'dec');});});
+}
+function intakeAction(id,action){
+  var idx=-1;
+  for(var i=0;i<state.intake.length;i++){if(state.intake[i].id===id){idx=i;break;}}
+  if(idx===-1){return;}
+  var e=state.intake[idx];
+  if(action==='rm'){state.intake.splice(idx,1);}
+  else if(action==='inc'){e.qty+=1;e.kcal=e.perUnit*e.qty;e.detail=e.qty+e.unit;}
+  else if(action==='dec'){e.qty=Math.max(1,e.qty-1);e.kcal=e.perUnit*e.qty;e.detail=e.qty+e.unit;}
+  refreshIntakeList();
+}
+function refreshIntakeList(){
+  renderEntryList('intakeList',state.intake,'今天還沒有紀錄飲食','',intakeAction);
+  var totalEl=document.getElementById('intakeTotal');
+  if(totalEl){totalEl.textContent=Math.round(sumKcal(state.intake))+' kcal';}
+  saveState();
+}
+function bindFood(){
+  document.getElementById('subFood').addEventListener('click',function(){currentFoodSub='food';renderScreen();});
+  document.getElementById('subDrink').addEventListener('click',function(){currentFoodSub='drink';renderScreen();});
+  if(currentFoodSub==='food'){
+    var foodSelect=document.getElementById('foodSelect');
+    foodSelect.addEventListener('change',function(){
+      document.getElementById('customFoodFields').style.display=(foodSelect.value==='custom')?'block':'none';
+    });
+    document.getElementById('foodQtyMinus').addEventListener('click',function(){foodQty=Math.max(1,foodQty-1);document.getElementById('foodQtyVal').textContent=foodQty;});
+    document.getElementById('foodQtyPlus').addEventListener('click',function(){foodQty+=1;document.getElementById('foodQtyVal').textContent=foodQty;});
+    document.getElementById('customFoodName').addEventListener('blur',function(){
+      var k=document.getElementById('customFoodKcal');
+      if(!k.value){k.value=estimateFoodKcal(this.value.trim());}
+    });
+    document.getElementById('estimateFoodBtn').addEventListener('click',function(){
+      var name=document.getElementById('customFoodName').value.trim();
+      document.getElementById('customFoodKcal').value=estimateFoodKcal(name);
+    });
+    document.getElementById('addFoodBtn').addEventListener('click',function(){
+      var name,unit,perUnit;
+      if(foodSelect.value==='custom'){
+        name=document.getElementById('customFoodName').value.trim();
+        unit=document.getElementById('customFoodUnit').value.trim()||'份';
+        perUnit=parseFloat(document.getElementById('customFoodKcal').value)||0;
+        if(!name||perUnit<=0){return;}
+      } else {
+        var f=foods[parseInt(foodSelect.value)];
+        name=f.name;unit=f.unit;perUnit=f.kcal;
+      }
+      state.intake.push({id:state.nextId++,name:name,unit:unit,qty:foodQty,perUnit:perUnit,kcal:perUnit*foodQty,detail:foodQty+unit,editable:true});
+      foodQty=1;
+      renderScreen();
+    });
+    document.getElementById('photoBtn').addEventListener('click',function(){
+      state.intake.push({id:state.nextId++,name:'水餃',unit:'顆',qty:8,perUnit:55,kcal:55*8,detail:'8顆',editable:true});
+      state.intake.push({id:state.nextId++,name:'紫菜蛋花湯',unit:'碗',qty:1,perUnit:60,kcal:60,detail:'1碗',editable:true});
+      refreshIntakeList();
+    });
+  } else {
+    var drinkSelect=document.getElementById('drinkSelect');
+    drinkSelect.addEventListener('change',function(){
+      document.getElementById('customDrinkFields').style.display=(drinkSelect.value==='custom')?'block':'none';
+    });
+    document.getElementById('customDrinkName').addEventListener('blur',function(){
+      var k=document.getElementById('customDrinkKcal100');
+      if(!k.value){k.value=estimateDrinkKcal(this.value.trim());}
+    });
+    document.getElementById('estimateDrinkBtn').addEventListener('click',function(){
+      var name=document.getElementById('customDrinkName').value.trim();
+      document.getElementById('customDrinkKcal100').value=estimateDrinkKcal(name);
+    });
+    var volumeInput=document.getElementById('volumeInput');
+    document.querySelectorAll('.volbtn').forEach(function(b){b.addEventListener('click',function(){volumeInput.value=b.getAttribute('data-v');});});
+    document.querySelectorAll('.sugar-btn').forEach(function(b){
+      b.addEventListener('click',function(){
+        sugarIndex=parseInt(b.getAttribute('data-i'));
+        document.querySelectorAll('.sugar-btn').forEach(function(x){x.classList.remove('active');});
+        b.classList.add('active');
+      });
+    });
+    document.querySelectorAll('.topping-btn').forEach(function(b){
+      b.addEventListener('click',function(){
+        var i=parseInt(b.getAttribute('data-i'));
+        selectedToppings[i]=!selectedToppings[i];
+        b.classList.toggle('active');
+      });
+    });
+    document.getElementById('addDrinkBtn').addEventListener('click',function(){
+      var name,kcalPer100;
+      if(drinkSelect.value==='custom'){
+        name=document.getElementById('customDrinkName').value.trim();
+        kcalPer100=parseFloat(document.getElementById('customDrinkKcal100').value)||0;
+        if(!name||kcalPer100<=0){return;}
+      } else {
+        var d=drinks[parseInt(drinkSelect.value)];
+        name=d.name;kcalPer100=d.kcalPer100;
+      }
+      var vol=parseFloat(volumeInput.value)||0;
+      var ratio=sugarLevels[sugarIndex].ratio;
+      var baseKcal=kcalPer100*(vol/100)*ratio;
+      var toppingKcal=0;var toppingNames=[];
+      toppings.forEach(function(t,i){if(selectedToppings[i]){toppingKcal+=t.kcal;toppingNames.push(t.name);}});
+      var totalKcal=baseKcal+toppingKcal;
+      var detail=vol+'ml '+sugarLevels[sugarIndex].label+(toppingNames.length?(' +'+toppingNames.join('')):'');
+      state.intake.push({id:state.nextId++,name:name,detail:detail,kcal:totalKcal,editable:false});
+      selectedToppings={};
+      renderScreen();
+    });
+  }
+  refreshIntakeList();
+}
+
+function goalHTML(){
+  var g=state.goal,p=state.profile;
+  return ''
+  +'<h2>目標與運動</h2><p class="subtitle">設定目標,安排運動時間</p>'
+  +'<div class="card">'
+  +'<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--ink-soft);margin-bottom:8px;"><span>目前體重</span><span class="num">'+p.weight+' kg</span></div>'
+  +'<div class="row">'
+  +'<div style="flex:1;"><label class="small">目標體重 kg</label><input id="tgtWeightInput" type="number" value="'+g.targetWeight+'"></div>'
+  +'<div style="flex:1;"><label class="small">預計週數</label><input id="weeksInputG" type="number" value="'+g.weeks+'"></div>'
+  +'</div>'
+  +'<div id="goalNoteEl" style="font-size:12px;color:var(--ink-soft);margin-top:8px;">'+goalNoteText()+'</div>'
+  +'</div>'
+  +'<label class="small">本週可運動時間</label>'
+  +'<div id="timeGrid" style="margin:8px 0 6px;"></div>'
+  +'<div id="slotCount" style="font-size:13px;color:var(--ink-soft);margin-bottom:16px;">已選 '+Object.keys(state.slots).length+' 個時段</div>'
+  +'<label class="small">建議運動</label>'
+  +'<div id="workoutSuggestions" style="margin:8px 0 16px;"></div>'
+  +'<label class="small">自訂運動</label>'
+  +'<div style="margin:8px 0 16px;">'
+  +'<input id="customExName" type="text" placeholder="運動名稱,例如:伏地挺身、打羽球" style="margin-bottom:8px;">'
+  +'<div class="row" style="margin-bottom:8px;">'
+  +'<button class="seg active" id="unitReps">次數</button>'
+  +'<button class="seg" id="unitMinutes">分鐘</button>'
+  +'</div>'
+  +'<div class="row" style="align-items:end;margin-bottom:8px;">'
+  +'<div style="flex:1;"><label class="small" id="amountLabel">數量(次)</label><input id="customExAmount" type="number" placeholder="100"></div>'
+  +'<button class="step" id="estimateExBtn" style="width:38px;height:38px;" aria-label="AI 估算消耗">'+iconWand+'</button>'
+  +'</div>'
+  +'<label class="small">估算消耗熱量(可修正,依「設定」頁體重計算)</label>'
+  +'<input id="customExKcal" type="number" placeholder="消耗熱量" style="margin-bottom:8px;">'
+  +'<button class="btn" id="addCustomExBtn" style="width:100%;">加入紀錄</button>'
+  +'</div>'
+  +'<label class="small">今日運動</label><div id="burnList"></div>'
+  +'<div style="display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);"><span style="font-size:14px;">運動消耗總計</span><span class="num" id="burnTotal" style="font-size:18px;font-weight:700;">0 kcal</span></div>';
+}
+function buildTimeGrid(){
+  var grid=document.getElementById('timeGrid');
+  grid.innerHTML='';
+  grid.style.display='grid';
+  grid.style.gridTemplateColumns='24px repeat(7,minmax(0,1fr))';
+  grid.style.gap='4px';
+  grid.appendChild(document.createElement('div'));
+  var days=['一','二','三','四','五','六','日'];
+  var slotLabels=['早','午','晚'];
+  days.forEach(function(d){
+    var el=document.createElement('div');
+    el.style.textAlign='center';el.style.fontSize='11px';el.style.color='var(--ink-soft)';
+    el.textContent=d;
+    grid.appendChild(el);
+  });
+  slotLabels.forEach(function(s){
+    var label=document.createElement('div');
+    label.style.fontSize='11px';label.style.color='var(--ink-soft)';label.style.display='flex';label.style.alignItems='center';
+    label.textContent=s;
+    grid.appendChild(label);
+    days.forEach(function(d,di){
+      var key=di+'-'+s;
+      var cell=document.createElement('div');
+      cell.style.height='24px';cell.style.borderRadius='8px';cell.style.cursor='pointer';
+      var active=!!state.slots[key];
+      cell.style.border=active?'1px solid var(--teal)':'1px solid var(--line)';
+      cell.style.background=active?'var(--teal-tint)':'var(--surface)';
+      cell.addEventListener('click',function(){
+        if(state.slots[key]){delete state.slots[key];}else{state.slots[key]=true;}
+        buildTimeGrid();
+        updateSlotUI();
+        saveState();
+      });
+      grid.appendChild(cell);
+    });
+  });
+}
+function updateSlotUI(){
+  var count=Object.keys(state.slots).length;
+  document.getElementById('slotCount').textContent='已選 '+count+' 個時段';
+  renderWorkoutSuggestions(count);
+}
+function renderWorkoutSuggestions(count){
+  var container=document.getElementById('workoutSuggestions');
+  container.innerHTML='';
+  var list;
+  if(count===0){
+    container.innerHTML='<div style="font-size:13px;color:var(--ink-soft);">先在上方選擇可運動的時段,再給你合適的安排。</div>';
+    return;
+  } else if(count<=2){
+    list=[{name:'全身有氧',duration:30,kcal:250},{name:'核心訓練',duration:20,kcal:120}];
+  } else if(count<=4){
+    list=[{name:'上肢重訓',duration:40,kcal:220},{name:'下肢重訓',duration:40,kcal:260},{name:'有氧加核心',duration:30,kcal:250}];
+  } else {
+    list=[{name:'推系訓練',duration:45,kcal:280},{name:'拉系訓練',duration:45,kcal:270},{name:'腿部訓練',duration:45,kcal:300},{name:'有氧',duration:30,kcal:250},{name:'伸展',duration:20,kcal:90}];
+  }
+  list.forEach(function(w){
+    var row=document.createElement('div');
+    row.className='entry';
+    var left=document.createElement('div');
+    left.innerHTML='<div style="font-size:14px;">'+w.name+'</div><div style="font-size:12px;color:var(--ink-soft);">'+w.duration+' 分鐘,約 '+w.kcal+' kcal</div>';
+    var addBtn=document.createElement('button');
+    addBtn.className='step';
+    addBtn.style.width='auto';addBtn.style.padding='0 10px';
+    addBtn.textContent='加入今日';
+    addBtn.addEventListener('click',function(){
+      state.burn.push({id:state.nextId++,name:w.name,detail:w.duration+' 分鐘',kcal:w.kcal});
+      refreshBurnList();
+    });
+    row.appendChild(left);row.appendChild(addBtn);
+    container.appendChild(row);
+  });
+}
+function burnAction(id,action){
+  var idx=-1;
+  for(var i=0;i<state.burn.length;i++){if(state.burn[i].id===id){idx=i;break;}}
+  if(idx===-1){return;}
+  if(action==='rm'){state.burn.splice(idx,1);}
+  refreshBurnList();
+}
+function refreshBurnList(){
+  renderEntryList('burnList',state.burn,'今天還沒有紀錄運動','-',burnAction);
+  var totalEl=document.getElementById('burnTotal');
+  if(totalEl){totalEl.textContent=Math.round(sumKcal(state.burn))+' kcal';}
+  saveState();
+}
+function bindGoal(){
+  document.getElementById('tgtWeightInput').addEventListener('input',function(){
+    state.goal.targetWeight=parseFloat(this.value)||0;
+    document.getElementById('goalNoteEl').textContent=goalNoteText();
+    saveState();
+  });
+  document.getElementById('weeksInputG').addEventListener('input',function(){
+    state.goal.weeks=parseFloat(this.value)||0;
+    document.getElementById('goalNoteEl').textContent=goalNoteText();
+    saveState();
+  });
+  buildTimeGrid();
+  renderWorkoutSuggestions(Object.keys(state.slots).length);
+  var unitRepsBtn=document.getElementById('unitReps');
+  var unitMinBtn=document.getElementById('unitMinutes');
+  unitRepsBtn.addEventListener('click',function(){
+    exUnit='reps';unitRepsBtn.classList.add('active');unitMinBtn.classList.remove('active');
+    document.getElementById('amountLabel').textContent='數量(次)';
+  });
+  unitMinBtn.addEventListener('click',function(){
+    exUnit='minutes';unitMinBtn.classList.add('active');unitRepsBtn.classList.remove('active');
+    document.getElementById('amountLabel').textContent='數量(分鐘)';
+  });
+  document.getElementById('estimateExBtn').addEventListener('click',function(){
+    var name=document.getElementById('customExName').value.trim();
+    var amount=parseFloat(document.getElementById('customExAmount').value)||0;
+    document.getElementById('customExKcal').value=estimateExerciseKcal(name,exUnit,amount);
+  });
+  document.getElementById('customExAmount').addEventListener('blur',function(){
+    var k=document.getElementById('customExKcal');
+    if(!k.value){
+      var name=document.getElementById('customExName').value.trim();
+      var amount=parseFloat(this.value)||0;
+      k.value=estimateExerciseKcal(name,exUnit,amount);
+    }
+  });
+  document.getElementById('addCustomExBtn').addEventListener('click',function(){
+    var name=document.getElementById('customExName').value.trim();
+    var amount=parseFloat(document.getElementById('customExAmount').value)||0;
+    var kcal=parseFloat(document.getElementById('customExKcal').value)||0;
+    if(!name||kcal<=0){return;}
+    var detail=exUnit==='reps'?(amount+' 次'):(amount+' 分鐘');
+    state.burn.push({id:state.nextId++,name:name,detail:detail,kcal:kcal});
+    document.getElementById('customExName').value='';
+    document.getElementById('customExAmount').value='';
+    document.getElementById('customExKcal').value='';
+    refreshBurnList();
+  });
+  refreshBurnList();
+}
+
+loadState(function(){renderScreen();});
+</script>
+</body>
+</html>
